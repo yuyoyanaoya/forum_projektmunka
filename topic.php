@@ -12,19 +12,35 @@ die("DB hiba: " . $conn->connect_error);
 }
 
 $result = $conn->query(
-"SELECT imageName, nickName FROM uzenetek ORDER BY uzenetID DESC"
+    "SELECT content, nickName, contentImage FROM uzenetek ORDER BY uzenetID DESC"
 );
 
 if (isset($_POST['save_message'])) {
-    $imageName = trim($_POST['imageName'] ?? '');
+    $content = trim($_POST['content'] ?? '');
     $nickName = trim($_POST['save_nickname'] ?? '');
+    $contentImage = "";
 
-    if ($nickName !== '' && $imageName !== '') {
+    if (isset($_FILES['fileUpload']) && $_FILES['fileUpload']['error'] === UPLOAD_ERR_OK) {
+        $uploadDir = "uploads/";
+        
+        if (!is_dir($uploadDir)) {
+            mkdir($uploadDir, 0777, true);
+        }
+
+        $eredetiNev = basename($_FILES['fileUpload']['name']);
+        $ujNev = time() . "_" . $eredetiNev;
+        $uploadFile = $uploadDir . $ujNev;
+
+        if (move_uploaded_file($_FILES['fileUpload']['tmp_name'], $uploadFile)) {
+            $contentImage = $ujNev;
+        }
+    }
+
+    if ($nickName !== '' && $content !== '') {
         $stmt = $conn->prepare(
-            "INSERT INTO uzenetek (nickName, imageName) VALUES (?, ?)"
+            "INSERT INTO uzenetek (nickName, content, contentImage) VALUES (?, ?, ?)"
         );
-
-        $stmt->bind_param("ss", $nickName, $imageName);
+        $stmt->bind_param("sss", $nickName, $content, $contentImage);
         $stmt->execute();
         $stmt->close();
     }
@@ -93,8 +109,14 @@ if (isset($_POST['save_message'])) {
                     <div class="messages-list">
                         <?php while ($row = $result->fetch_assoc()): ?>
                             <div class="message">
-                                <p> <?=htmlspecialchars($row['nickName'], ENT_QUOTES, 'UTF-8') ?>:
-                                    <?= nl2br(htmlspecialchars($row['imageName'], ENT_QUOTES, 'UTF-8')) ?></p>
+                                <p><?= htmlspecialchars($row['nickName'], ENT_QUOTES, 'UTF-8') ?>:</p>
+                                <p><?= nl2br(htmlspecialchars($row['content'], ENT_QUOTES, 'UTF-8')) ?></p>
+                                <?php 
+                                $kepUtvonal = !empty($row['contentImage']) ? 'uploads/' . $row['contentImage'] : '';
+                                if ($kepUtvonal !== '' && file_exists(__DIR__ . '/' . $kepUtvonal)): 
+                                ?>
+                                    <img src="<?= htmlspecialchars($kepUtvonal, ENT_QUOTES, 'UTF-8') ?>" alt="Csatolt kép" style="max-width: 300px;">
+                                <?php endif; ?>
                             </div>
                         <?php endwhile; ?>
                     </div>
@@ -104,9 +126,11 @@ if (isset($_POST['save_message'])) {
         <div class="topics-stack2">
             <div href="#" class="topic-card">
                 <div class="topic-main-info">
-                    <form method="POST" action="">
-                        <input type="text" name="save_nickname" placeholder="Írj be egy nickname-t...">
-                        <textarea name="imageName" placeholder="Írd meg az üzeneted..." rows="4" required></textarea>
+                    <form method="POST" action="" enctype="multipart/form-data">
+                        <input type="text" name="save_nickname" placeholder="Írj be egy nickname-t..." required>
+                        <textarea name="content" placeholder="Írd meg az üzeneted..." rows="4" required></textarea>
+                        <label for="fileUpload">Choose a file:</label>
+                        <input type="file" name="fileUpload" id="fileUpload" accept="image/*">
                         <button type="submit" name="save_message">Közzététel</button>
                     </form>
                 </div>
